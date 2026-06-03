@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}注册 - 体重追踪器{% endblock %}
+
+{% block content %}
+<div class="auth-container">
+    <div class="card">
+        <h1>创建账号</h1>
+        <p>开始记录你的体重之旅</p>
+
+        <form method="POST">
+            <div class="form-group">
+                <label>用户名</label>
+                <input type="text" name="username" required autofocus placeholder="设置用户名">
+            </div>
+            <div class="form-group">
+                <label>密码</label>
+                <input type="password" name="password" required placeholder="至少6位密码">
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%">注 册</button>
+        </form>
+
+        <p style="margin-top:1.5rem">
+            已有账号？<a href="{{ url_for('login') }}" class="link-text">立即登录</a>
+        </p>
+    </div>
+</div>
+{% endblock %}

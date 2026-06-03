@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% block title %}体重对比 - 体重追踪器{% endblock %}
+
+{% block content %}
+<!-- Compare selector -->
+<div class="card">
+    <h2>👥 选择对比对象</h2>
+    <p style="color:#666; margin-bottom:1rem">选择你想对比的用户，查看体重变化趋势</p>
+
+    {% if users %}
+    <div class="checkbox-grid" id="user-grid">
+        {% for u in users %}
+        <label class="checkbox-item">
+            <input type="checkbox" name="compare_user" value="{{ u.id }}"
+                   data-username="{{ u.username }}">
+            <span>{{ u.username }}</span>
+        </label>
+        {% endfor %}
+    </div>
+    <button class="btn btn-primary" style="margin-top:1rem" onclick="loadComparison()">
+        📊 生成对比图
+    </button>
+    {% else %}
+    <p style="color:#888; text-align:center; padding:2rem 0">
+        暂无其他注册用户
+    </p>
+    {% endif %}
+</div>
+
+<!-- Chart -->
+<div class="card" id="chart-card" style="display:none">
+    <h2>📈 体重对比趋势</h2>
+    <canvas id="compareChart"></canvas>
+</div>
+
+<!-- Leaderboard -->
+<div class="card">
+    <h2>🏆 排行榜（最新体重）</h2>
+    <table id="leaderboard">
+        <thead>
+            <tr><th>排名</th><th>用户</th><th>最新体重 (kg)</th><th>记录日期</th></tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script>
+const COLORS = [
+    '#667eea', '#ef4444', '#10b981', '#f59e0b',
+    '#8b5cf6', '#ec4899', '#14b8a6', '#f97316'
+];
+
+let compareChart = null;
+
+async function loadComparison() {
+    const checked = document.querySelectorAll('input[name="compare_user"]:checked');
+    if (checked.length === 0) {
+        alert('请至少选择一个用户进行对比');
+        return;
+    }
+
+    // Load my data first
+    const myRes  = await fetch('/api/my_weights');
+    const myData = await myRes.json();
+
+    const datasets = [{
+        label: '{{ session.username }} (我)',
+        data: myData.map(d => ({ x: d.date, y: d.weight })),
+        borderColor: COLORS[0],
+        backgroundColor: COLORS[0],
+        borderWidth: 3,
+        tension: 0.3,
+        pointRadius: 4,
+        fill: false
+    }];
+
+    // Load selected users' data
+    for (let i = 0; i < checked.length; i++) {
+        const uid  = checked[i].value;
+        const name = checked[i].dataset.username;
+        const res  = await fetch(`/api/user_weights/${uid}`);
+        const data = await res.json();
+
+        datasets.push({
+            label: name,
+            data: data.records.map(d => ({ x: d.date, y: d.weight })),
+            borderColor: COLORS[(i + 1) % COLORS.length],
+            backgroundColor: COLORS[(i + 1) % COLORS.length],
+            borderWidth: 3,
+            tension: 0.3,
+            pointRadius: 4,
+            fill: false
+        });
+    }
+
+    const chartCard = document.getElementById('chart-card');
+    chartCard.style.display = 'block';
+
+    if (compareChart) compareChart.destroy();
+
+    compareChart = new Chart(document.getElementById('compareChart'), {
+        type: 'line',
+        data: { datasets },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: {
+                    position: 'top',
+                    labels: { font: { size: 13 } }
+                },
+                tooltip: {
+                    callbacks: {
+                        label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(1)} kg`
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: false,
+                    ticks: { callback: v => v + ' kg' }
+                },
+                x: {
+                    type: 'category',
+                    ticks: { maxRotation: 45 }
+                }
+            }
+        }
+    });
+
+    chartCard.scrollIntoView({ behavior: 'smooth' });
+}
+
+// Load leaderboard
+async function loadLeaderboard() {
+    const res  = await fetch('/api/leaderboard');
+    const data = await res.json();
+    const tbody = document.querySelector('#leaderboard tbody');
+
+    if (data.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#888">暂无数据</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = data.map((u, i) => `
+        <tr>
+            <td>${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</td>
+            <td>${u.username}${u.user_id === {{ session.user_id }} ? ' (我)' : ''}</td>
+            <td>${u.latest_weight.toFixed(1)}</td>
+            <td>${u.latest_date}</td>
+        </tr>
+    `).join('');
+}
+
+loadLeaderboard();
+
+// Checkbox styling
+document.querySelectorAll('.checkbox-item').forEach(item => {
+    item.addEventListener('click', e => {
+        if (e.target.tagName !== 'INPUT') {
+            const cb = item.querySelector('input');
+            cb.checked = !cb.checked;
+        }
+    });
+});
+</script>
+{% endblock %}

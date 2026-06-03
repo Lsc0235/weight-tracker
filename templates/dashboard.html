@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}仪表盘 - 体重追踪器{% endblock %}
+
+{% block content %}
+<!-- Stats -->
+<div class="stats-grid" id="stats-grid">
+    <div class="stat-box">
+        <div class="value" id="stat-latest">--</div>
+        <div class="label">最新体重 (kg)</div>
+    </div>
+    <div class="stat-box">
+        <div class="value" id="stat-change">--</div>
+        <div class="label">近期变化 (kg)</div>
+    </div>
+    <div class="stat-box">
+        <div class="value" id="stat-avg">--</div>
+        <div class="label">平均体重 (kg)</div>
+    </div>
+    <div class="stat-box">
+        <div class="value" id="stat-count">--</div>
+        <div class="label">记录天数</div>
+    </div>
+</div>
+
+<!-- Add weight -->
+<div class="card">
+    <h2>📝 记录今日体重</h2>
+    <form method="POST" action="{{ url_for('add_weight') }}">
+        <div class="flex-row">
+            <div class="form-group">
+                <label>体重 (kg)</label>
+                <input type="number" name="weight" step="0.1" min="20" max="300"
+                       required placeholder="例如: 65.5">
+            </div>
+            <div class="form-group">
+                <label>日期</label>
+                <input type="date" name="record_date"
+                       value="{{ today }}" required>
+            </div>
+            <div class="form-group">
+                <button type="submit" class="btn btn-primary">保 存</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- Chart -->
+<div class="card">
+    <h2>📈 体重趋势</h2>
+    <canvas id="weightChart"></canvas>
+</div>
+
+<!-- History -->
+<div class="card">
+    <h2>📋 历史记录</h2>
+    {% if records %}
+    <table>
+        <thead>
+            <tr><th>日期</th><th>体重 (kg)</th><th>操作</th></tr>
+        </thead>
+        <tbody>
+            {% for r in records %}
+            <tr>
+                <td>{{ r.record_date }}</td>
+                <td>{{ "%.1f"|format(r.weight) }}</td>
+                <td>
+                    <form method="POST"
+                          action="{{ url_for('delete_weight', record_date=r.record_date) }}"
+                          style="display:inline"
+                          onsubmit="return confirm('确定要删除这条记录吗？')">
+                        <button type="submit" class="btn btn-danger btn-small">删除</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p style="color:#888; text-align:center; padding:2rem 0">
+        还没有记录，快来记录你的第一条体重吧！
+    </p>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script>
+async function loadChart() {
+    const res  = await fetch('/api/my_weights');
+    const data = await res.json();
+
+    if (data.length === 0) return;
+
+    const labels = data.map(d => d.date);
+    const values = data.map(d => d.weight);
+
+    // Stats
+    const latest = values[values.length - 1];
+    const change = values.length > 1 ? (latest - values[0]).toFixed(1) : '0.0';
+    const avg    = (values.reduce((a,b) => a+b, 0) / values.length).toFixed(1);
+
+    document.getElementById('stat-latest').textContent = latest.toFixed(1);
+    document.getElementById('stat-change').textContent = (change > 0 ? '+' : '') + change;
+    document.getElementById('stat-avg').textContent    = avg;
+    document.getElementById('stat-count').textContent  = values.length;
+
+    new Chart(document.getElementById('weightChart'), {
+        type: 'line',
+        data: {
+            labels,
+            datasets: [{
+                label: '体重 (kg)',
+                data: values,
+                borderColor: '#667eea',
+                backgroundColor: 'rgba(102,126,234,0.1)',
+                borderWidth: 3,
+                fill: true,
+                tension: 0.3,
+                pointBackgroundColor: '#667eea',
+                pointRadius: 4,
+                pointHoverRadius: 6
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: ctx => ctx.parsed.y.toFixed(1) + ' kg'
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: false,
+                    ticks: { callback: v => v + ' kg' }
+                },
+                x: {
+                    ticks: { maxRotation: 45 }
+                }
+            }
+        }
+    });
+}
+
+loadChart();
+</script>
+{% endblock %}
